@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamRoom - Watch Together</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style id="app-style">
+    body {
+      background-color: #121212;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    .room-code {
+      letter-spacing: 0.5em;
+      font-family: 'Courier New', monospace;
+    }
+    
+    .chat-message {
+      border-bottom: 1px solid #2d2d2d;
+    }
+    
+    .chat-message:last-child {
+      border-bottom: none;
+    }
+    
+    .chat-timestamp {
+      color: #888888;
+      font-size: 0.8rem;
+    }
+    
+    .chat-username {
+      font-weight: bold;
+      color: #9ca3af;
+    }
+    
+    .participant-item {
+      border-bottom: 1px solid #2d2d2d;
+    }
+    
+    .participant-item:last-child {
+      border-bottom: none;
+    }
+    
+    /* Custom scrollbar for chat area */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #1e1e1e;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #4b5563;
+      border-radius: 3px;
+    }
+    
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #6b7280;
+    }
+    
+    /* Loading animation */
+    .loading-spinner {
+      border: 4px solid rgba(255, 255, 255, 0.1);
+      border-left: 4px solid #ffffff;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    /* Fade-in animation for components */
+    .fade-in {
+      animation: fadeIn 0.3s ease-in;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    
+    /* Pulse animation for room code */
+    .pulse {
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.6; }
+      100% { opacity: 1; }
+    }
+    
+    /* Video container aspect ratio */
+    .video-container {
+      position: relative;
+      padding-bottom: 56.25%; /* 16:9 Aspect Ratio */
+      height: 0;
+      overflow: hidden;
+    }
+    
+    .video-container iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+</head>
+<body class="min-h-screen">
+  <!-- Landing Page -->
+  <div id="landing-page" class="flex flex-col items-center justify-center min-h-screen p-4">
+    <div class="mb-8 text-center fade-in">
+      <h1 class="text-4xl md:text-5xl font-bold mb-2 text-purple-400">StreamRoom</h1>
+      <p class="text-gray-400 text-lg md:text-xl mb-8">Watch videos together, synchronized with friends</p>
+      
+      <div class="flex flex-col md:flex-row gap-4 mt-8">
+        <button id="create-room-btn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-4 px-8 rounded-lg text-xl transition-colors duration-200 flex items-center justify-center">
+          <i class="fas fa-plus-circle mr-2"></i> Create Room
+        </button>
+        <button id="join-room-btn" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-4 px-8 rounded-lg text-xl transition-colors duration-200 flex items-center justify-center">
+          <i class="fas fa-sign-in-alt mr-2"></i> Join Room
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Username Modal -->
+  <div id="username-modal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 hidden">
+    <div class="bg-gray-800 p-6 rounded-lg max-w-md w-full mx-4">
+      <h2 class="text-2xl font-bold mb-4">Enter your username</h2>
+      <input id="username-input" type="text" placeholder="Your username" class="w-full p-3 bg-gray-700 rounded mb-4 text-white">
+      <div class="flex justify-end">
+        <button id="username-continue-btn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Join Room Modal -->
+  <div id="join-modal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 hidden">
+    <div class="bg-gray-800 p-6 rounded-lg max-w-md w-full mx-4">
+      <h2 class="text-2xl font-bold mb-4">Join Room</h2>
+      <p class="text-gray-400 mb-4">Enter the 6-character room code</p>
+      <input id="room-code-input" type="text" placeholder="Room code" class="w-full p-3 bg-gray-700 rounded mb-4 text-white uppercase" maxlength="6">
+      <div class="flex justify-end">
+        <button id="join-modal-cancel" class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded mr-2">Cancel</button>
+        <button id="join-modal-continue" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded">Join</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="fixed inset-0 bg-black bg-opacity-90 flex flex-col items-center justify-center z-50 hidden">
+    <div class="loading-spinner mb-4"></div>
+    <p id="loading-text" class="text-xl text-gray-300">Connecting to room...</p>
+  </div>
+
+  <!-- Error Banner -->
+  <div id="error-banner" class="fixed top-0 left-0 right-0 bg-red-600 text-white p-4 text-center hidden">
+    <p id="error-message">Error message here</p>
+  </div>
+  
+  <!-- Room Page -->
+  <div id="room-page" class="hidden min-h-screen flex flex-col">
+    <!-- Room Header -->
+    <header class="bg-gray-900 p-4 border-b border-gray-700">
+      <div class="container mx-auto flex flex-wrap justify-between items-center">
+        <div class="flex items-center mb-2 md:mb-0">
+          <h1 class="text-2xl font-bold text-purple-400 mr-4">StreamRoom</h1>
+          <div class="bg-gray-800 px-3 py-1 rounded">
+            <span class="text-gray-400 text-sm">Room: </span>
+            <span id="room-code-display" class="room-code text-white font-mono">------</span>
+            <button id="copy-code-btn" class="ml-2 text-gray-400 hover:text-white transition-colors" title="Copy room code">
+              <i class="far fa-copy"></i>
+            </button>
+          </div>
+        </div>
+        <div>
+          <button id="leave-room-btn" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded flex items-center">
+            <i class="fas fa-sign-out-alt mr-1"></i> Leave Room
+          </button>
+        </div>
+      </div>
+    </header>
+    
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto p-4">
+      <div class="flex flex-col lg:flex-row gap-4">
+        <!-- Left Column - Video and URL input -->
+        <div class="lg:w-3/4 w-full">
+          <!-- URL Input (only visible to creator) -->
+          <div id="video-url-container" class="mb-4 bg-gray-800 p-4 rounded-lg">
+            <div class="flex flex-col md:flex-row md:items-center gap-2">
+              <input id="video-url-input" type="text" placeholder="Paste YouTube video URL" class="flex-grow p-2 bg-gray-700 rounded">
+              <button id="load-video-btn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded whitespace-nowrap">
+                <i class="fas fa-play mr-1"></i> Load Video
+              </button>
+            </div>
+          </div>
+          
+          <!-- Video Player -->
+          <div class="bg-black rounded-lg overflow-hidden">
+            <div class="video-container">
+              <div id="video-placeholder" class="w-full h-full bg-gray-900 flex items-center justify-center">
+                <div class="text-center p-4">
+                  <i class="fas fa-film text-4xl mb-2 text-gray-600"></i>
+                  <p class="text-gray-500">No video loaded</p>
+                  <p class="text-gray-600 text-sm mt-2">Paste a YouTube URL above to start watching</p>
+                </div>
+              </div>
+              <div id="youtube-player"></div>
+            </div>
+          </div>
+          
+          <!-- Playback Controls -->
+          <div class="mt-4 bg-gray-800 p-3 rounded-lg flex justify-between items-center">
+            <div>
+              <button id="play-btn" class="text-white hover:text-purple-400 p-2">
+                <i class="fas fa-play"></i>
+              </button>
+              <button id="pause-btn" class="text-white hover:text-purple-400 p-2">
+                <i class="fas fa-pause"></i>
+              </button>
+            </div>
+            <div class="text-gray-400 text-sm">
+              <span id="current-time">0:00</span> / <span id="duration">0:00</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Right Column - Chat & Participants -->
+        <div class="lg:w-1/4 w-full">
+          <div class="bg-gray-800 rounded-lg h-full flex flex-col">
+            <!-- Tabs -->
+            <div class="flex border-b border-gray-700">
+              <button id="chat-tab" class="flex-1 py-2 px-4 text-purple-400 border-b-2 border-purple-500">
+                <i class="fas fa-comment-alt mr-1"></i> Chat
+              </button>
+              <button id="participants-tab" class="flex-1 py-2 px-4 text-gray-400 hover:text-white">
+                <i class="fas fa-users mr-1"></i> Participants
+              </button>
+            </div>
+            
+            <!-- Chat Panel -->
+            <div id="chat-panel" class="flex-grow flex flex-col">
+              <div id="chat-messages" class="flex-grow p-3 overflow-y-auto custom-scrollbar" style="max-height: 400px;">
+                <div class="text-center text-gray-500 text-sm py-4">
+                  Chat will appear here once connected
+                </div>
+              </div>
+              
+              <!-- Chat Input -->
+              <div class="border-t border-gray-700 p-3">
+                <div class="flex gap-2">
+                  <input id="chat-input" type="text" placeholder="Type a message..." class="flex-grow p-2 bg-gray-700 rounded">
+                  <button id="send-chat-btn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 rounded">
+                    <i class="fas fa-paper-plane"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Participants Panel -->
+            <div id="participants-panel" class="flex-grow p-3 overflow-y-auto custom-scrollbar hidden" style="max-height: 400px;">
+              <div class="text-center text-gray-500 text-sm py-4">
+                Participants will appear here once connected
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  
+  <!-- Scripts -->
+  <script src="https://www.youtube.com/iframe_api"></script>
+
+  <script id="app-script">
+    // State management
+    const appState = {
+      currentView: 'landing', // landing, room
+      username: '',
+      roomCode: '',
+      isRoomCreator: false,
+      currentVideoUrl: '',
+      player: null,
+      participants: [],
+      isConnected: false
+    };
+
+    // DOM elements
+    const elements = {
+      landingPage: document.getElementById('landing-page'),
+      roomPage: document.getElementById('room-page'),
+      createRoomBtn: document.getElementById('create-room-btn'),
+      joinRoomBtn: document.getElementById('join-room-btn'),
+      usernameModal: document.getElementById('username-modal'),
+      usernameInput: document.getElementById('username-input'),
+      usernameContinueBtn: document.getElementById('username-continue-btn'),
+      joinModal: document.getElementById('join-modal'),
+      roomCodeInput: document.getElementById('room-code-input'),
+      joinModalCancel: document.getElementById('join-modal-cancel'),
+      joinModalContinue: document.getElementById('join-modal-continue'),
+      loadingScreen: document.getElementById('loading-screen'),
+      loadingText: document.getElementById('loading-text'),
+      errorBanner: document.getElementById('error-banner'),
+      errorMessage: document.getElementById('error-message'),
+      roomCodeDisplay: document.getElementById('room-code-display'),
+      copyCodeBtn: document.getElementById('copy-code-btn'),
+      leaveRoomBtn: document.getElementById('leave-room-btn'),
+      videoUrlContainer: document.getElementById('video-url-container'),
+      videoUrlInput: document.getElementById('video-url-input'),
+      loadVideoBtn: document.getElementById('load-video-btn'),
+      videoPlaceholder: document.getElementById('video-placeholder'),
+      youtubePlayer: document.getElementById('youtube-player'),
+      playBtn: document.getElementById('play-btn'),
+      pauseBtn: document.getElementById('pause-btn'),
+      currentTimeDisplay: document.getElementById('current-time'),
+      durationDisplay: document.getElementById('duration'),
+      chatTab: document.getElementById('chat-tab'),
+      participantsTab: document.getElementById('participants-tab'),
+      chatPanel: document.getElementById('chat-panel'),
+      chatMessages: document.getElementById('chat-messages'),
+      chatInput: document.getElementById('chat-input'),
+      sendChatBtn: document.getElementById('send-chat-btn'),
+      participantsPanel: document.getElementById('participants-panel')
+    };
+
+    // Initialize application
+    function initApp() {
+      loadFromLocalStorage();
+      attachEventListeners();
+      checkAutoReconnect();
+    }
+
+    // Load data from localStorage
+    function loadFromLocalStorage() {
+      appState.username = localStorage.getItem('streamroom_username') || '';
+      appState.roomCode = localStorage.getItem('streamroom_roomcode') || '';
+      appState.currentVideoUrl = localStorage.getItem('streamroom_videourl') || '';
+      appState.isRoomCreator = localStorage.getItem('streamroom_isCreator') === 'true';
+    }
+
+    // Check if we should auto-reconnect
+    function checkAutoReconnect() {
+      if (appState.roomCode && appState.username) {
+        connectToRoom(appState.roomCode, appState.isRoomCreator);
+      }
+    }
+
+    // Attach event listeners
+    function attachEventListeners() {
+      // Landing page buttons
+      elements.createRoomBtn.addEventListener('click', () => {
+        if (!appState.username) {
+          showUsernameModal('create');
+        } else {
+          createRoom();
+        }
+      });
+      
+      elements.joinRoomBtn.addEventListener('click', () => {
+        if (!appState.username) {
+          showUsernameModal('join');
+        } else {
+          showJoinModal();
+        }
+      });
+      
+      // Username modal
+      elements.usernameContinueBtn.addEventListener('click', () => {
+        const username = elements.usernameInput.value.trim();
+        if (username) {
+          appState.username = username;
+          localStorage.setItem('streamroom_username', username);
+          hideUsernameModal();
+          
+          const action = elements.usernameModal.dataset.action;
+          if (action === 'create') {
+            createRoom();
+          } else if (action === 'join') {
+            showJoinModal();
+          }
+        }
+      });
+      
+      // Join room modal
+      elements.joinModalCancel.addEventListener('click', hideJoinModal);
+      elements.joinModalContinue.addEventListener('click', () => {
+        const roomCode = elements.roomCodeInput.value.trim().toUpperCase();
+        if (roomCode.length === 6) {
+          hideJoinModal();
+          joinRoom(roomCode);
+        } else {
+          showError('Please enter a valid 6-character room code');
+        }
+      });
+      
+      // Room controls
+      elements.leaveRoomBtn.addEventListener('click', leaveRoom);
+      elements.copyCodeBtn.addEventListener('click', copyRoomCode);
+      elements.loadVideoBtn.addEventListener('click', loadVideo);
+      elements.playBtn.addEventListener('click', playVideo);
+      elements.pauseBtn.addEventListener('click', pauseVideo);
+      
+      // Chat and participants tabs
+      elements.chatTab.addEventListener('click', showChatPanel);
+      elements.participantsTab.addEventListener('click', showParticipantsPanel);
+      
+      // Chat
+      elements.sendChatBtn.addEventListener('click', sendChatMessage);
+      elements.chatInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendChatMessage();
+      });
+    }
+
+    // Show username modal
+    function showUsernameModal(action) {
+      elements.usernameModal.dataset.action = action;
+      elements.usernameModal.classList.remove('hidden');
+      elements.usernameInput.focus();
+    }
+
+    // Hide username modal
+    function hideUsernameModal() {
+      elements.usernameModal.classList.add('hidden');
+    }
+
+    // Show join room modal
+    function showJoinModal() {
+      elements.joinModal.classList.remove('hidden');
+      elements.roomCodeInput.focus();
+    }
+
+    // Hide join room modal
+    function hideJoinModal() {
+      elements.joinModal.classList.add('hidden');
+    }
+
+    // Create a new room
+    function createRoom() {
+      showLoading('Creating room...');
+      
+      // For the prototype, generate a random room code
+      const code = generateRoomCode();
+      appState.roomCode = code;
+      appState.isRoomCreator = true;
+      
+      localStorage.setItem('streamroom_roomcode', code);
+      localStorage.setItem('streamroom_isCreator', 'true');
+      
+      // Simulate API call
+      setTimeout(() => {
+        connectToRoom(code, true);
+      }, 1500);
+    }
+
+    // Join an existing room
+    function joinRoom(roomCode) {
+      showLoading('Joining room...');
+      
+      appState.roomCode = roomCode;
+      appState.isRoomCreator = false;
+      
+      localStorage.setItem('streamroom_roomcode', roomCode);
+      localStorage.setItem('streamroom_isCreator', 'false');
+      
+      // Simulate API call
+      setTimeout(() => {
+        connectToRoom(roomCode, false);
+      }, 1500);
+    }
+
+    // Connect to a room
+    function connectToRoom(roomCode, isCreator) {
+      // Update UI based on user role
+      elements.videoUrlContainer.style.display = isCreator ? 'block' : 'none';
+      elements.roomCodeDisplay.textContent = roomCode;
+      
+      // Simulate loading participants
+      appState.participants = [
+        { id: 1, username: appState.username, isCreator: isCreator }
+      ];
+      
+      if (!isCreator && appState.participants.length < 2) {
+        // Add the creator if we're not the creator
+        appState.participants.unshift({ 
+          id: 0, 
+          username: "Room Creator", 
+          isCreator: true 
+        });
+      }
+      
+      // Update UI
+      hideLoading();
+      switchToRoomView();
+      updateParticipantsList();
+      
+      // If we have a saved video URL and we're the creator, load it
+      if (isCreator && appState.currentVideoUrl) {
+        elements.videoUrlInput.value = appState.currentVideoUrl;
+        loadVideo();
+      }
+      
+      // Add welcome message to chat
+      addChatMessage({
+        username: "System",
+        message: `Welcome to room ${roomCode}! You can chat with other participants here.`,
+        timestamp: new Date()
+      });
+    }
+
+    // Leave room
+    function leaveRoom() {
+      if (confirm("Are you sure you want to leave this room?")) {
+        if (appState.player) {
+          appState.player.destroy();
+          appState.player = null;
+        }
+        
+        localStorage.removeItem('streamroom_roomcode');
+        localStorage.removeItem('streamroom_isCreator');
+        localStorage.removeItem('streamroom_videourl');
+        
+        appState.roomCode = '';
+        appState.isRoomCreator = false;
+        appState.currentVideoUrl = '';
+        
+        switchToLandingView();
+      }
+    }
+
+    // Copy room code
+    function copyRoomCode() {
+      navigator.clipboard.writeText(appState.roomCode)
+        .then(() => {
+          elements.copyCodeBtn.innerHTML = '<i class="fas fa-check"></i>';
+          setTimeout(() => {
+            elements.copyCodeBtn.innerHTML = '<i class="far fa-copy"></i>';
+          }, 2000);
+        })
+        .catch(err => {
+          console.error('Failed to copy room code: ', err);
+        });
+    }
+
+    // Load YouTube video
+    function loadVideo() {
+      const url = elements.videoUrlInput.value.trim();
+      if (!url) return;
+      
+      // Extract YouTube video ID
+      const videoId = extractYouTubeID(url);
+      if (!videoId) {
+        showError('Please enter a valid YouTube URL');
+        return;
+      }
+      
+      appState.currentVideoUrl = url;
+      localStorage.setItem('streamroom_videourl', url);
+      
+      // Load the video
+      if (!appState.player) {
+        elements.videoPlaceholder.style.display = 'none';
+        initYouTubePlayer(videoId);
+      } else {
+        appState.player.loadVideoById(videoId);
+      }
+      
+      // Send update to other participants (simulated)
+      addChatMessage({
+        username: "System",
+        message: "Video has been changed by room creator",
+        timestamp: new Date()
+      });
+    }
+
+    // Initialize YouTube player
+    function initYouTubePlayer(videoId) {
+      // This function will be called when the YouTube IFrame API is ready
+      if (typeof YT !== 'undefined' && YT.Player) {
+        appState.player = new YT.Player('youtube-player', {
+          height: '100%',
+          width: '100%',
+          videoId: videoId,
+          playerVars: {
+            'playsinline': 1,
+            'rel': 0,
+            'modestbranding': 1
+          },
+          events: {
+            'onReady': onPlayerReady,
+            'onStateChange': onPlayerStateChange
+          }
+        });
+      } else {
+        // If YouTube API is not loaded yet, wait for it
+        window.onYouTubeIframeAPIReady = function() {
+          initYouTubePlayer(videoId);
+        };
+      }
+    }
+
+    // YouTube player ready callback
+    function onPlayerReady(event) {
+      updateTimerDisplay();
+      // Start timer to update video progress
+      setInterval(updateTimerDisplay, 1000);
+    }
+
+    // YouTube player state change callback
+    function onPlayerStateChange(event) {
+      // Update UI based on player state
+      if (event.data === YT.PlayerState.PLAYING) {
+        // Video is playing
+      } else if (event.data === YT.PlayerState.PAUSED) {
+        // Video is paused
+      }
+    }
+
+    // Play video
+    function playVideo() {
+      if (appState.player) {
+        appState.player.playVideo();
+      }
+    }
+
+    // Pause video
+    function pauseVideo() {
+      if (appState.player) {
+        appState.player.pauseVideo();
+      }
+    }
+
+    // Update video timer display
+    function updateTimerDisplay() {
+      if (appState.player && typeof appState.player.getCurrentTime === 'function') {
+        const currentTime = Math.floor(appState.player.getCurrentTime());
+        const duration = Math.floor(appState.player.getDuration());
+        
+        elements.currentTimeDisplay.textContent = formatTime(currentTime);
+        elements.durationDisplay.textContent = formatTime(duration);
+      }
+    }
+
+    // Format time (seconds to MM:SS)
+    function formatTime(seconds) {
+      if (isNaN(seconds) || seconds < 0) return "0:00";
+      
+      const minutes = Math.floor(seconds / 60);
+      seconds = Math.floor(seconds % 60);
+      return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+    }
+
+    // Show chat panel
+    function showChatPanel() {
+      elements.chatTab.classList.add('text-purple-400', 'border-b-2', 'border-purple-500');
+      elements.chatTab.classList.remove('text-gray-400');
+      
+      elements.participantsTab.classList.add('text-gray-400');
+      elements.participantsTab.classList.remove('text-purple-400', 'border-b-2', 'border-purple-500');
+      
+      elements.chatPanel.classList.remove('hidden');
+      elements.participantsPanel.classList.add('hidden');
+    }
+
+    // Show participants panel
+    function showParticipantsPanel() {
+      elements.participantsTab.classList.add('text-purple-400', 'border-b-2', 'border-purple-500');
+      elements.participantsTab.classList.remove('text-gray-400');
+      
+      elements.chatTab.classList.add('text-gray-400');
+      elements.chatTab.classList.remove('text-purple-400', 'border-b-2', 'border-purple-500');
+      
+      elements.participantsPanel.classList.remove('hidden');
+      elements.chatPanel.classList.add('hidden');
+    }
+
+    // Send chat message
+    function sendChatMessage() {
+      const message = elements.chatInput.value.trim();
+      if (!message) return;
+      
+      addChatMessage({
+        username: appState.username,
+        message: message,
+        timestamp: new Date()
+      });
+      
+      elements.chatInput.value = '';
+    }
+
+    // Add message to chat
+    function addChatMessage(chatData) {
+      // Clear "empty" message if it exists
+      if (elements.chatMessages.querySelector('.text-gray-500')) {
+        elements.chatMessages.innerHTML = '';
+      }
+      
+      const messageEl = document.createElement('div');
+      messageEl.className = 'chat-message py-2';
+      
+      const headerEl = document.createElement('div');
+      headerEl.className = 'flex justify-between items-center mb-1';
+      
+      const usernameEl = document.createElement('span');
+      usernameEl.className = 'chat-username';
+      usernameEl.textContent = chatData.username;
+      
+      const timeEl = document.createElement('span');
+      timeEl.className = 'chat-timestamp';
+      timeEl.textContent = formatChatTimestamp(chatData.timestamp);
+      
+      const messageTextEl = document.createElement('div');
+      messageTextEl.className = 'text-sm';
+      messageTextEl.textContent = chatData.message;
+      
+      headerEl.appendChild(usernameEl);
+      headerEl.appendChild(timeEl);
+      messageEl.appendChild(headerEl);
+      messageEl.appendChild(messageTextEl);
+      
+      elements.chatMessages.appendChild(messageEl);
+      
+      // Scroll to bottom
+      elements.chatMessages.scrollTop = elements.chatMessages.scrollHeight;
+    }
+
+    // Format chat timestamp
+    function formatChatTimestamp(date) {
+      if (typeof date === 'string') {
+        date = new Date(date);
+      }
+      
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Update participants list
+    function updateParticipantsList() {
+      elements.participantsPanel.innerHTML = '';
+      
+      if (appState.participants.length === 0) {
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'text-center text-gray-500 text-sm py-4';
+        emptyEl.textContent = 'No participants yet';
+        elements.participantsPanel.appendChild(emptyEl);
+        return;
+      }
+      
+      appState.participants.forEach(participant => {
+        const participantEl = document.createElement('div');
+        participantEl.className = 'participant-item py-2 flex items-center';
+        
+        const iconEl = document.createElement('span');
+        iconEl.className = 'w-8 h-8 rounded-full bg-purple-800 flex items-center justify-center mr-2';
+        iconEl.textContent = participant.username.charAt(0).toUpperCase();
+        
+        const nameEl = document.createElement('span');
+        nameEl.textContent = participant.username;
+        
+        if (participant.isCreator) {
+          const creatorBadge = document.createElement('span');
+          creatorBadge.className = 'ml-2 text-xs bg-purple-900 text-purple-300 px-2 py-0.5 rounded';
+          creatorBadge.textContent = 'Creator';
+          nameEl.appendChild(creatorBadge);
+        }
+        
+        participantEl.appendChild(iconEl);
+        participantEl.appendChild(nameEl);
+        elements.participantsPanel.appendChild(participantEl);
+      });
+    }
+
+    // Switch to room view
+    function switchToRoomView() {
+      elements.landingPage.classList.add('hidden');
+      elements.roomPage.classList.remove('hidden');
+      appState.currentView = 'room';
+    }
+
+    // Switch to landing view
+    function switchToLandingView() {
+      elements.roomPage.classList.add('hidden');
+      elements.landingPage.classList.remove('hidden');
+      appState.currentView = 'landing';
+    }
+
+    // Show loading screen
+    function showLoading(message) {
+      elements.loadingText.textContent = message;
+      elements.loadingScreen.classList.remove('hidden');
+    }
+
+    // Hide loading screen
+    function hideLoading() {
+      elements.loadingScreen.classList.add('hidden');
+    }
+
+    // Show error banner
+    function showError(message) {
+      elements.errorMessage.textContent = message;
+      elements.errorBanner.classList.remove('hidden');
+      
+      setTimeout(() => {
+        elements.errorBanner.classList.add('hidden');
+      }, 5000);
+    }
+
+    // Helper functions
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Removed confusing chars like I, 1, O, 0
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function extractYouTubeID(url) {
+      const regex = /(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+      const match = url.match(regex);
+      return match ? match[1] : null;
+    }
+
+    // Initialize the application
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>

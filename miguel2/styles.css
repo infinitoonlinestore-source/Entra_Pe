@@ -1,0 +1,37 @@
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #111;
+  color: #fff;
+}
+
+header {
+  padding: 1rem;
+  background: #222;
+  text-align: center;
+}
+
+main {
+  display: flex;
+  height: calc(100vh - 60px);
+}
+
+#player {
+  flex: 2;
+}
+
+#chat {
+  flex: 1;
+  background: #1e1e1e;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+}
+
+#messages {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid #444;
+  margin-bottom: 1rem;
+  padding: 0.5rem;
+}
